@@ -23,6 +23,9 @@ def main() -> int:
         .master("local[*]")
         .config("spark.eventLog.enabled", "true")
         .config("spark.eventLog.dir", f"file:///{EVENT_LOG.as_posix().lstrip('/')}")
+        .config("spark.hadoop.fs.file.impl", "org.apache.hadoop.fs.LocalFileSystem")
+        .config("spark.hadoop.fs.file.impl.disable.cache", "true")
+        .config("spark.hadoop.hadoop.native.lib", "false")
         .getOrCreate()
     )
     try:
@@ -31,7 +34,7 @@ def main() -> int:
         df.explain("formatted")
 
         df = df.filter(F.col("value").isNotNull())
-        df = df.withColumn("decade", (F.col("year") // 10) * 10)
+        df = df.withColumn("decade", F.floor(F.col("year") / 10) * 10)
 
         rdd_counts = {
             key: count
@@ -58,14 +61,14 @@ def main() -> int:
         sql_result = spark.sql(
             """
             SELECT indicator_id,
-                   (year // 10) * 10 AS decade,
+                   FLOOR(year / 10) * 10 AS decade,
                    COUNT(*) AS row_count,
                    COUNT(DISTINCT iso3) AS country_count,
                    MIN(year) AS first_year,
                    MAX(year) AS last_year
             FROM indicators
             WHERE value IS NOT NULL
-            GROUP BY indicator_id, (year // 10) * 10
+            GROUP BY indicator_id, FLOOR(year / 10) * 10
             """
         )
         sql_counts = {

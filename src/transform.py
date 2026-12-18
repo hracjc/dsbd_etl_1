@@ -14,6 +14,7 @@ con el mismo nombre que `transformer:` en sources.yaml.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Callable
 
@@ -296,6 +297,8 @@ def run_transform(cfg: Config | None = None) -> dict[str, pd.DataFrame]:
             df.to_parquet(CLEAN / "countries.parquet", index=False)
         if table == "indicators" and {"indicator_id", "iso3", "year", "source_id", "value"}.issubset(df.columns):
             indicators_dir = CLEAN / "indicators"
+            if indicators_dir.exists():
+                shutil.rmtree(indicators_dir)
             df.to_parquet(indicators_dir, index=False, partition_cols=["indicator_id"])
         if table == "languages":
             df.to_parquet(CLEAN / "languages.parquet", index=False)

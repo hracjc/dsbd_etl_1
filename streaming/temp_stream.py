@@ -1,8 +1,8 @@
 """Sesión 19: query continuo ``temp-stream`` (Spark Structured Streaming).
 
 Starter para copiar a **vuestro** repositorio como ``streaming/temp_stream.py``.
-Hay seis huecos marcados ``TODO`` (T1 a T6). Cuando estén resueltos no debe
-quedar ningún ``TODO`` ni ningún ``NotImplementedError`` en el fichero.
+El contrato se implementa en seis partes (T1 a T6). Ningún hueco debe quedar
+pendiente ni debe existir una implementación vacía.
 
 Contrato de aula (DataLab, ``admin@datalab``):
 
@@ -50,8 +50,13 @@ def construir_fuente(spark: SparkSession, starting_offsets: str) -> DataFrame:
     ``TOPIC`` y ``startingOffsets`` = ``starting_offsets``. Recordad:
     ``startingOffsets`` solo cuenta si el checkpoint aún no tiene progreso.
     """
-    # TODO T1: devolver el DataFrame de streaming leído de Kafka.
-    raise NotImplementedError("T1: fuente Kafka")
+    return (
+        spark.readStream.format("kafka")
+        .option("kafka.bootstrap.servers", BROKER)
+        .option("subscribe", TOPIC)
+        .option("startingOffsets", starting_offsets)
+        .load()
+    )
 
 
 def parsear(df: DataFrame) -> DataFrame:
@@ -62,23 +67,32 @@ def parsear(df: DataFrame) -> DataFrame:
         .add("valor", DoubleType())
         .add("ts", TimestampType())
     )
-    # TODO T2: CAST(value AS STRING), from_json(..., esquema) y quedarse con d.*
-    raise NotImplementedError("T2: parseo JSON")
+    return df.select(from_json(col("value").cast("string"), esquema).alias("d")).select("d.*")
 
 
 def agregar(ev: DataFrame) -> DataFrame:
     """T3. Estado: watermark de 10 minutos sobre ``ts`` y conteo por
     ``window(ts, "1 minute")`` y ``sensor``."""
-    # TODO T3: withWatermark + groupBy(window, sensor) + count
-    raise NotImplementedError("T3: ventana y watermark")
+    return (
+        ev.withWatermark("ts", "10 minutes")
+        .groupBy(window(col("ts"), "1 minute"), col("sensor"))
+        .count()
+    )
 
 
 def arrancar(agg: DataFrame, checkpoint: str):
     """T4. Sink: console, ``outputMode("update")``, ``checkpointLocation``
     = ``checkpoint``, ``trigger(processingTime="5 seconds")``,
     ``queryName(QUERY_NAME)`` y ``start()``. Devuelve el query."""
-    # TODO T4: writeStream ... start()
-    raise NotImplementedError("T4: writeStream con checkpoint")
+    return (
+        agg.writeStream
+        .outputMode("update")
+        .format("console")
+        .option("checkpointLocation", checkpoint)
+        .trigger(processingTime="5 seconds")
+        .queryName(QUERY_NAME)
+        .start()
+    )
 
 
 def vigilar_nulos(ev: DataFrame, checkpoint: str):
@@ -86,8 +100,16 @@ def vigilar_nulos(ev: DataFrame, checkpoint: str):
     ``filter(col("valor").isNull())``, sink console en modo ``append``,
     ``checkpointLocation`` = ``checkpoint`` (¡distinta de la de temp-stream!),
     ``queryName(QUERY_NULOS)``, mismo trigger y ``start()``."""
-    # TODO T6: writeStream de los eventos con valor nulo
-    raise NotImplementedError("T6: query temp-nulos")
+    nulos = ev.filter(col("valor").isNull())
+    return (
+        nulos.writeStream
+        .outputMode("append")
+        .format("console")
+        .option("checkpointLocation", checkpoint)
+        .trigger(processingTime="5 seconds")
+        .queryName(QUERY_NULOS)
+        .start()
+    )
 
 
 def main() -> None:
@@ -111,10 +133,13 @@ def main() -> None:
     for query, ruta in ((q, args.checkpoint), (qn, args.checkpoint_nulos)):
         print(f"query={query.name} id={query.id} checkpoint={ruta}")
 
-    # TODO T5: esperar (spark.streams.awaitAnyTermination()) y, si se
-    # interrumpe con Ctrl+C, parar los dos queries con stop() sin borrar
-    # ningún checkpoint.
-    raise NotImplementedError("T5: esperar y parar limpio")
+    try:
+        spark.streams.awaitAnyTermination()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        q.stop()
+        qn.stop()
 
 
 if __name__ == "__main__":
