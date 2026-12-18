@@ -12,3 +12,4 @@ cards/*
 informe/*
 !informe/.gitkeep
 logs/
+*.crc
